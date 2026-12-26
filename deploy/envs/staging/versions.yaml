@@ -1,7 +1,7 @@
-# Source of truth for staging on Railway.
+# Last image SHA built by CI from main; copy it to production to promote.
 # Bumped automatically by build-and-deploy.yml on every successful main build.
 # A change here triggers .github/workflows/sync-staging.yml which retags the
-# GHCR image as :staging and tells Railway to redeploy.
+# GHCR image as :staging. It does not deploy: Railway builds staging from main.
 backend:
   image: ghcr.io/guillaumemaxime-boop/portfolio-backend
   tag: "251ed08add9c"

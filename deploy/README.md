@@ -12,9 +12,10 @@ build-and-deploy.yml
         │
         ▼
 sync-staging.yml
-  ├─ retag GHCR image :<sha> → :staging
-  ├─ railway redeploy (staging service)
-  └─ verify deployment status
+  └─ retag GHCR image :<sha> → :staging
+
+Railway (GitHub integration, independent of the workflows above)
+  └─ builds and deploys the staging services from main on every push
 
 humain ─► PR copying the SHA from staging → production/versions.yaml
         │
@@ -35,7 +36,7 @@ sync-rancher.yml  (self-hosted runner on Rancher Desktop)
 | File | Role |
 |------|------|
 | `base/docker-compose.yml` | Image-based compose. Same definition for local Rancher Desktop and any other compose host. No `build:` blocks. |
-| `envs/<env>/versions.yaml` | **Source of truth**: which image SHA each environment runs. |
+| `envs/<env>/versions.yaml` | **Source of truth**: which image SHA each environment runs. Exception: staging runs `main` as built by Railway; its file only records the last CI-built SHA, to copy to production. |
 | `envs/local/.env` | docker-compose env file consumed by the Rancher runner. Mirrors `versions.yaml`. |
 
 ## Promoting a build
@@ -49,27 +50,24 @@ sync-rancher.yml  (self-hosted runner on Rancher Desktop)
 | Secret | Where | Used by |
 |--------|-------|---------|
 | `GITHUB_TOKEN` | auto-provided | push to GHCR + git push the bump commit |
-| `RAILWAY_TOKEN_STAGING` | repo secrets | sync-staging.yml |
 | `RAILWAY_TOKEN_PRODUCTION` | environment `production` | sync-production.yml |
-| `RAILWAY_SERVICE_BACKEND_STAGING` | repo vars | service id of the staging backend |
-| `RAILWAY_SERVICE_FRONTEND_STAGING` | repo vars | service id of the staging frontend |
 | `RAILWAY_SERVICE_BACKEND_PRODUCTION` | environment `production` vars | id of the prod backend |
 | `RAILWAY_SERVICE_FRONTEND_PRODUCTION` | environment `production` vars | id of the prod frontend |
 | `RESEND_API_KEY` | injecté automatiquement par l'intégration Resend de Railway, ou à définir manuellement dans les variables du service backend (staging et production) | envoi des mails transactionnels (formulaire /contact) — voir [ADR-0014](../docs/adr/0014-bascule-vers-resend.md) |
 
 > **Note :** `sync-staging.yml` est appelé directement via `workflow_call` depuis `build-and-deploy.yml`.
-> Il reste aussi déclenché par tout push manuel sur `deploy/envs/staging/versions.yaml` (rollback, hotfix).
+> Il reste aussi déclenché par tout push manuel sur `deploy/envs/staging/versions.yaml` (il ne fait que déplacer le tag `:staging`, sans déployer).
 
 ## Railway service one-time setup
 
-For each Railway service (backend × {staging, prod}, frontend × {staging, prod}), set the **image source** to the floating tag corresponding to its environment:
+**Staging**: connect both services to this GitHub repo, branch `main` (root directories `/backend` and `/frontend`), with **Wait for CI** enabled. No Railway token is needed in GitHub.
 
-- staging backend → `ghcr.io/<owner>/portfolio-backend:staging`
-- staging frontend → `ghcr.io/<owner>/portfolio-frontend:staging`
+**Production**: set the **image source** of each service to its floating tag:
+
 - production backend → `ghcr.io/<owner>/portfolio-backend:production`
 - production frontend → `ghcr.io/<owner>/portfolio-frontend:production`
 
-The sync workflows move those floating tags to point at the SHA recorded in `versions.yaml`, then tell Railway to redeploy.
+`sync-production.yml` moves those floating tags to point at the SHA recorded in `versions.yaml`, then tells Railway to redeploy.
 
 ### Volumes persistants (backend)
 
@@ -104,4 +102,5 @@ Le proxy Nginx résout l'upstream Umami au démarrage du conteneur ; si le servi
 
 ## Rollback
 
-Revert the commit that bumped `versions.yaml`. The corresponding sync workflow will re-run with the previous SHA and Railway will pull the (still-immutable) older image.
+- **Staging**: roll back to an earlier deployment from the Railway dashboard, or revert the faulty commit on `main`. Reverting `versions.yaml` does not change what staging runs.
+- **Production**: revert the commit that bumped `versions.yaml`. The sync workflow will re-run with the previous SHA and Railway will pull the (still-immutable) older image.

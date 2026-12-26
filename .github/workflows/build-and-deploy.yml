@@ -110,7 +110,7 @@ jobs:
           git push
 
   deploy-staging:
-    name: Deploy to Staging (Railway)
+    name: Promote images to :staging
     needs: [bump-staging]
     uses: ./.github/workflows/sync-staging.yml
     secrets: inherit

@@ -1,4 +1,4 @@
-name: Sync Staging (Railway)
+name: Sync Staging (GHCR tag)
 
 on:
   push:
@@ -10,13 +10,11 @@ on:
 
 jobs:
   apply:
-    name: Promote SHA → :staging and redeploy on Railway
+    name: Promote SHA → :staging
     runs-on: ubuntu-latest
-    # Pas d'`environment: staging` : ce job n'a ni reviewers requis ni secrets
-    # env-scoped (RAILWAY_TOKEN_STAGING + service IDs sont repo-level). La ligne
-    # creait juste un deployment marker GitHub en doublon avec celui qu'emet
-    # l'integration Railway↔GitHub (`application-web / staging`), qui reste la
-    # source de verite du statut reel.
+    # Ce job ne deploie rien : Railway construit et deploie staging lui-meme a
+    # chaque push sur main (integration GitHub), donc aucun RAILWAY_TOKEN requis.
+    # On maintient seulement le tag GHCR :staging aligne sur versions.yaml.
     concurrency:
       group: sync-staging
       cancel-in-progress: true
@@ -61,46 +59,3 @@ jobs:
         run: |
           crane tag ghcr.io/${{ steps.tag.outputs.owner }}/portfolio-backend:${{ steps.tag.outputs.backend_tag }}  staging
           crane tag ghcr.io/${{ steps.tag.outputs.owner }}/portfolio-frontend:${{ steps.tag.outputs.frontend_tag }} staging
-
-      - name: Install Railway CLI
-        run: npm install -g @railway/cli
-
-      - name: Trigger Railway redeploy
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
-          BACKEND_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_BACKEND_STAGING }}
-          FRONTEND_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_FRONTEND_STAGING }}
-        run: |
-          redeploy_with_retry() {
-            local SERVICE_ID="$1"
-            local MAX_ATTEMPTS=6
-            local ATTEMPT=0
-            until railway redeploy --service "$SERVICE_ID" --yes 2>&1; do
-              ATTEMPT=$((ATTEMPT + 1))
-              if [[ $ATTEMPT -ge $MAX_ATTEMPTS ]]; then
-                echo "::error::Failed to redeploy service $SERVICE_ID after $MAX_ATTEMPTS attempts"
-                return 1
-              fi
-              echo "Service busy (attempt $ATTEMPT/$MAX_ATTEMPTS), retrying in 20s..."
-              sleep 20
-            done
-          }
-          redeploy_with_retry "$BACKEND_SERVICE_ID"
-          redeploy_with_retry "$FRONTEND_SERVICE_ID"
-
-      - name: Wait for Railway deployments to stabilise
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN_STAGING }}
-          BACKEND_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_BACKEND_STAGING }}
-          FRONTEND_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_FRONTEND_STAGING }}
-        run: |
-          echo "Waiting 30s for Railway to pick up new deployments..."
-          sleep 30
-          for SERVICE_ID in "$BACKEND_SERVICE_ID" "$FRONTEND_SERVICE_ID"; do
-            STATUS=$(railway status --service "$SERVICE_ID" --json 2>/dev/null | jq -r '.deploymentStatus // "UNKNOWN"' || echo "UNKNOWN")
-            echo "Service $SERVICE_ID status: $STATUS"
-            if [[ "$STATUS" == "FAILED" || "$STATUS" == "CRASHED" ]]; then
-              echo "::error::Service $SERVICE_ID deployment failed (status: $STATUS)"
-              exit 1
-            fi
-          done
