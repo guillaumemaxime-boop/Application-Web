@@ -1291,7 +1291,7 @@ POSTGRES_PASSWORD=portfolio
 |-----|---------|----------|-------------|--------|-------|
 | **Local (dev)** | `docker-compose.yml` | — | Manuel | Build local | 8080 / 4200 |
 | **Local (Rancher)** | `deploy/base/docker-compose.yml` | `envs/local/.env` | Push `deploy/envs/local/**` | GHCR `:<sha>` | 8080 / 4200 |
-| **Staging** | Railway | `envs/staging/` | Push `deploy/envs/staging/versions.yaml` | GHCR `:staging` | Railway |
+| **Staging** | Railway | `envs/staging/` | Push `main` (intégration GitHub de Railway) | Build Railway | Railway |
 | **Production** | Railway | `envs/production/` | PR + approbation env `production` | GHCR `:production` | Railway |
 
 ### 6.5 Source of truth des versions
@@ -1325,8 +1325,8 @@ push → main (code source)
                                commit "[skip ci]"
                                     │
                          sync-staging.yml  (déclenché par bump)
-                               ├─ retag :<sha> → :staging
-                               └─ railway redeploy staging
+                               └─ retag :<sha> → :staging
+                         (staging est déployé par Railway à chaque push main)
                                     │
                          [Manuel] PR : staging/versions.yaml → production/versions.yaml
                                     │
@@ -1347,7 +1347,7 @@ push → deploy/envs/local/**
 | `build-and-deploy.yml` | push main (hors docs/deploy) | ubuntu-latest | Tests → build images → bump versions |
 | `backend-tests.yml` | push backend/, appelé en reusable | ubuntu-latest | `mvn clean test` + rapport JaCoCo |
 | `frontend-tests.yml` | push frontend/, appelé en reusable | ubuntu-latest | `ng test --headless` + coverage |
-| `sync-staging.yml` | push staging/versions.yaml | ubuntu-latest | retag GHCR + railway redeploy |
+| `sync-staging.yml` | push staging/versions.yaml | ubuntu-latest | retag GHCR `:staging` (sans déploiement) |
 | `sync-production.yml` | push production/versions.yaml | ubuntu-latest | retag GHCR + railway redeploy (gated) |
 | `sync-rancher.yml` | push deploy/base/ ou deploy/envs/local/** | `self-hosted, rancher-desktop` | docker compose pull + up |
 
@@ -1356,17 +1356,16 @@ push → deploy/envs/local/**
 | Nom | Portée | Utilisé par |
 |-----|--------|-------------|
 | `GITHUB_TOKEN` | auto | push GHCR, commit bump |
-| `RAILWAY_TOKEN_STAGING` | repo secrets | sync-staging |
 | `RAILWAY_TOKEN_PRODUCTION` | env `production` | sync-production |
-| `RAILWAY_SERVICE_BACKEND_STAGING` | repo vars | sync-staging |
-| `RAILWAY_SERVICE_FRONTEND_STAGING` | repo vars | sync-staging |
 | `RAILWAY_SERVICE_BACKEND_PRODUCTION` | env `production` vars | sync-production |
 | `RAILWAY_SERVICE_FRONTEND_PRODUCTION` | env `production` vars | sync-production |
 
 ### 7.4 Rollback
 
-Revenir à une version précédente = revert du commit de bump dans `versions.yaml`.
-Le workflow de sync correspondant se re-déclenche avec l'ancien SHA.
+**Staging** : revenir à un déploiement précédent depuis le dashboard Railway, ou revert du commit fautif sur `main` (modifier `versions.yaml` ne redéploie pas staging).
+
+**Production** : revert du commit de bump dans `versions.yaml`.
+Le workflow de sync se re-déclenche avec l'ancien SHA.
 L'image immutable est encore disponible sur GHCR.
 
 ---
