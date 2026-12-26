@@ -55,6 +55,24 @@ L'API est 100% stateless (JWT Bearer header, pas de cookies de session). La dés
 - X-Content-Type-Options manquant sur Nginx
 - Statut : non corrigé
 
+## Remédiation CVE dépendances (déc. 2026) — branche chore/fix-cve-deps
+
+Scan Trivy : frontend 14 CVE, backend JAR 43 CVE (10 CRITICAL). Corrigé par :
+- Backend : parent Spring Boot `4.1.0 → 4.1.4` (le BOM remonte tomcat-embed, spring-framework/security, jackson 2.x+3.x, log4j → 43 CVE réduites à 1) + pin explicite `org.json:json:20260719` (CVE-2026-59171, transitif resend-java, hors BOM) + `postgresql 42.7.11 → 42.7.15` (CVE-2026-54291).
+- Frontend : Angular `21.2.16 → 21.2.28` (+ `@angular/cdk 21.2.14`, son dernier patch v21), parse5 `8.0.1 → 8.1.1` via régénération du lockfile → 14 → 0.
+
+### [Accepté / non applicable] jjwt-impl 0.13.0 — CVE-2026-142242 (HIGH)
+- Épuisement mémoire via décompression JWE non bornée.
+- NON applicable : `JwtUtil` n'utilise que des JWT **signés HS256** (`Jwts.builder().signWith()` + `parseSignedClaims()`), jamais de JWE chiffré/compressé (`parseEncryptedClaims` jamais appelé). Le chemin vulnérable n'est pas atteignable.
+- Pas de version corrigée publiée (0.13.0 = dernier). Résidu accepté, ne pas re-signaler tant que l'app reste en JWS.
+
+### [Accepté / dev-only] Outillage de build npm — webpack-dev-server / sockjs / websocket-driver / @angular-devkit/build-webpack
+- `npm audit` remonte ~26 vulns (dont 1 critical websocket-driver) dans la chaîne `@angular-devkit/build-angular` → webpack-dev-server@5.2.x → sockjs → websocket-driver@0.7.x.
+- **devDependencies** build-time uniquement, jamais embarquées dans le bundle statique servi par Nginx en prod.
+- **Préexistantes sur `main`** (présentes dans le lockfile commité : webpack-dev-server@5.2.3, websocket-driver@0.7.5) — pas une régression.
+- Seul « fix » proposé par npm = `audit fix --force` qui rétrograde build-angular en 0.900.7 (ère Angular 9) = casse totale. Non appliqué. Résidu accepté.
+- Trivy (scan du lockfile) ne les remonte pas ; elles n'apparaissent que via `npm audit`.
+
 ## Décisions de sécurité documentées
 
 - Admin single-tenant par design : un seul utilisateur, credentials en env vars (pas de table users)
