@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.0</version>
+        <version>4.1.4</version>
         <relativePath/>
     </parent>
 
@@ -20,6 +20,19 @@
     <properties>
         <java.version>25</java.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- CVE-2026-59171 : DoS JSON-java via entrees numeriques excessivement longues.
+                 org.json arrive en transitif (resend-java) et n'est pas gere par le BOM
+                 Spring Boot, d'ou ce pin explicite vers la version corrigee. -->
+            <dependency>
+                <groupId>org.json</groupId>
+                <artifactId>json</artifactId>
+                <version>20260719</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>
@@ -71,7 +84,7 @@
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
-            <version>42.7.11</version>
+            <version>42.7.15</version>
             <scope>runtime</scope>
         </dependency>
         <dependency>
